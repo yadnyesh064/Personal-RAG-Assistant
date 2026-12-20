@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal RAG Assistant</title>
+<style>
+  :root { --bg:#14181d; --panel:#1d232b; --line:#2b333d; --text:#eef1f4; --muted:#9aa5b1; --green:#6fe07a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:linear-gradient(135deg,#0f1317,#1b2128); color:var(--text); min-height:100vh; }
+  .wrap { max-width:920px; margin:0 auto; padding:32px 20px 60px; }
+  h1 { font-size:2.4rem; line-height:1.1; margin:0 0 10px; }
+  .bar { width:90px; height:4px; background:var(--green); border-radius:2px; margin:14px 0 16px; }
+  .sub { color:var(--muted); max-width:640px; margin:0 0 24px; }
+  .grid { display:grid; grid-template-columns:280px 1fr; gap:18px; }
+  @media (max-width:760px){ .grid{grid-template-columns:1fr;} h1{font-size:1.9rem;} }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .card h3 { margin:0 0 12px; font-size:.8rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .drop { border:1.5px dashed var(--line); border-radius:10px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; transition:.15s; }
+  .drop.over, .drop:hover { border-color:var(--green); color:var(--text); }
+  .doc { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:.9rem; }
+  .doc small { color:var(--muted); display:block; }
+  .doc button { background:none; border:none; color:var(--muted); cursor:pointer; font-size:1.1rem; }
+  .doc button:hover { color:#ff7b7b; }
+  #chat { min-height:320px; max-height:55vh; overflow:auto; display:flex; flex-direction:column; gap:12px; margin-bottom:12px; }
+  .msg { padding:10px 14px; border-radius:12px; max-width:92%; white-space:pre-wrap; line-height:1.5; }
+  .user { align-self:flex-end; background:#2a3a2c; }
+  .bot { align-self:flex-start; background:#232b34; }
+  .src { margin-top:8px; font-size:.78rem; color:var(--muted); }
+  .src details { margin-top:4px; } .src summary { cursor:pointer; color:var(--green); }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; background:#12161b; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--text); font-size:1rem; }
+  input[type=text]:focus { outline:none; border-color:var(--green); }
+  .send { background:var(--green); color:#0c1a0e; border:none; border-radius:10px; padding:0 20px; font-weight:600; cursor:pointer; }
+  .send:disabled { opacity:.5; }
+  .note { color:var(--muted); font-size:.82rem; margin-top:8px; }
+  .err { color:#ff9b9b; font-size:.85rem; margin-top:8px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Personal<br>RAG Assistant</h1>
+  <div class="bar"></div>
+  <p class="sub">A Retrieval-Augmented Generation (RAG) assistant that connects AI models with your own data to provide accurate, context-aware answers.</p>
+
+  <div class="grid">
+    <div class="card">
+      <h3>1 · Upload documents</h3>
+      <div class="drop" id="drop">Drop PDF, DOCX, TXT or MD<br>or click to browse</div>
+      <input type="file" id="file" multiple accept=".pdf,.docx,.txt,.md" hidden>
+      <div id="err" class="err"></div>
+      <div id="docs" style="margin-top:12px"></div>
+    </div>
+
+    <div class="card">
+      <h3>2 · Ask · Retrieve · Generate</h3>
+      <div id="chat"><div class="msg bot">Upload a document, then ask me anything about it. Answers are grounded in your files and cite their sources.</div></div>
+      <form id="form">
+        <input type="text" id="q" placeholder="Ask a question about your documents…" autocomplete="off">
+        <button class="send" id="send">Ask</button>
+      </form>
+      <div class="note" id="mode"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = id => document.getElementById(id);
+const esc = s => s.replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+
+async function loadDocs() {
+  const docs = await (await fetch('/api/documents')).json();
+  $('docs').innerHTML = docs.length ? docs.map(d =>
+    `<div class="doc"><div>${esc(d.name)}<small>${d.chunks} chunks</small></div>
+     <button title="Remove" onclick="removeDoc('${d.id}')">✕</button></div>`).join('')
+    : '<div class="note">No documents yet.</div>';
+}
+async function removeDoc(id) { await fetch('/api/documents/' + id, {method:'DELETE'}); loadDocs(); }
+
+async function upload(files) {
+  if (!files.length) return;
+  const fd = new FormData();
+  [...files].forEach(f => fd.append('files', f));
+  $('err').textContent = 'Indexing…';
+  const r = await (await fetch('/api/upload', {method:'POST', body:fd})).json();
+  $('err').textContent = (r.errors || []).join(' | ');
+  loadDocs();
+}
+$('drop').onclick = () => $('file').click();
+$('file').onchange = e => upload(e.target.files);
+['dragover','dragenter'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.add('over'); }));
+['dragleave','drop'].forEach(ev => $('drop').addEventListener(ev, e => { e.preventDefault(); $('drop').classList.remove('over'); }));
+$('drop').addEventListener('drop', e => upload(e.dataTransfer.files));
+
+function add(cls, html) {
+  const d = document.createElement('div');
+  d.className = 'msg ' + cls; d.innerHTML = html;
+  $('chat').appendChild(d); $('chat').scrollTop = 1e9; return d;
+}
+
+$('form').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim(); if (!q) return;
+  $('q').value = ''; $('send').disabled = true;
+  add('user', esc(q));
+  const thinking = add('bot', 'Searching your documents…');
+  try {
+    const r = await (await fetch('/api/ask', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question:q})})).json();
+    let html = esc(r.answer || r.error || 'Something went wrong.');
+    if (r.sources && r.sources.length) {
+      html += '<div class="src">Sources' + r.sources.map(s =>
+        `<details><summary>[${s.n}] ${esc(s.source)} · score ${s.score}</summary>${esc(s.text)}</details>`).join('') + '</div>';
+    }
+    thinking.innerHTML = html;
+    $('mode').textContent = r.mode === 'claude' ? 'Generated with Claude from retrieved passages.'
+      : r.mode === 'extractive' ? 'Offline mode: set ANTHROPIC_API_KEY for full AI-generated answers.' : '';
+  } catch (err) { thinking.textContent = 'Request failed: ' + err; }
+  $('send').disabled = false; $('q').focus();
+};
+loadDocs();
+</script>
+</body>
+</html>
