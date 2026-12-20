@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Personal RAG Assistant</title>
+<meta name="description" content="A Retrieval-Augmented Generation (RAG) assistant that connects AI models with your own documents to provide accurate, context-aware answers.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2314181d'/%3E%3Cpath d='M8 21h16M8 15h16M8 9h10' stroke='%236fe07a' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root { --panel:#1d232b; --line:#2b333d; --text:#eef1f4; --muted:#9aa5b1; --green:#6fe07a; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:linear-gradient(135deg,#0f1317,#1b2128); color:var(--text); min-height:100vh; }
+  .wrap { max-width:960px; margin:0 auto; padding:36px 20px 60px; }
+  h1 { font-size:2.6rem; line-height:1.08; margin:0 0 10px; }
+  .bar { width:90px; height:4px; background:var(--green); border-radius:2px; margin:14px 0 16px; }
+  .sub { color:var(--muted); max-width:680px; margin:0 0 18px; line-height:1.55; }
+  .feats { display:flex; flex-wrap:wrap; gap:10px; margin:0 0 26px; padding:0; list-style:none; }
+  .feats li { background:var(--panel); border:1px solid var(--line); border-radius:999px; padding:7px 14px; font-size:.88rem; }
+  .feats b { color:var(--green); margin-right:6px; }
+  .grid { display:grid; grid-template-columns:290px 1fr; gap:18px; }
+  @media (max-width:780px){ .grid{grid-template-columns:1fr;} h1{font-size:2rem;} }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .card h3 { margin:0 0 12px; font-size:.78rem; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); }
+  .drop { border:1.5px dashed var(--line); border-radius:10px; padding:18px; text-align:center; color:var(--muted); cursor:pointer; transition:.15s; }
+  .drop.over, .drop:hover, .drop:focus { border-color:var(--green); color:var(--text); outline:none; }
+  .link { background:none; border:none; color:var(--green); cursor:pointer; padding:0; font:inherit; text-decoration:underline; }
+  .doc { display:flex; justify-content:space-between; align-items:center; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); font-size:.9rem; word-break:break-word; }
+  .doc small { color:var(--muted); display:block; }
+  .doc button { background:none; border:none; color:var(--muted); cursor:pointer; font-size:1.1rem; }
+  .doc button:hover { color:#ff7b7b; }
+  #chat { min-height:320px; max-height:55vh; overflow:auto; display:flex; flex-direction:column; gap:12px; margin-bottom:12px; }
+  .msg { padding:10px 14px; border-radius:12px; max-width:94%; white-space:pre-wrap; line-height:1.55; }
+  .user { align-self:flex-end; background:#2a3a2c; }
+  .bot { align-self:flex-start; background:#232b34; }
+  .src { margin-top:10px; font-size:.78rem; color:var(--muted); white-space:normal; }
+  .src details { margin-top:4px; } .src summary { cursor:pointer; color:var(--green); }
+  .src p { margin:6px 0 2px; white-space:pre-wrap; }
+  form { display:flex; gap:8px; }
+  input[type=text] { flex:1; min-width:0; background:#12161b; border:1px solid var(--line); border-radius:10px; padding:12px; color:var(--text); font-size:1rem; }
+  input[type=text]:focus { outline:none; border-color:var(--green); }
+  .send { background:var(--green); color:#0c1a0e; border:none; border-radius:10px; padding:0 20px; font-weight:600; cursor:pointer; }
+  .send:disabled { opacity:.5; cursor:default; }
+  .opts { display:flex; align-items:center; gap:8px; color:var(--muted); font-size:.82rem; margin-top:10px; }
+  .note { color:var(--muted); font-size:.8rem; margin-top:8px; line-height:1.45; }
+  .err { color:#ff9b9b; font-size:.85rem; margin-top:8px; }
+  footer { margin-top:28px; color:var(--muted); font-size:.8rem; }
+  footer a { color:var(--green); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Personal<br>RAG Assistant</h1>
+  <div class="bar"></div>
+  <p class="sub">A Retrieval-Augmented Generation (RAG) assistant that connects AI models with your own data to provide accurate, context-aware answers.</p>
+  <ul class="feats">
+    <li><b>1</b>Upload documents and ask questions</li>
+    <li><b>2</b>Retrieve relevant information</li>
+    <li><b>3</b>Generate grounded, smarter responses</li>
+  </ul>
+
+  <div class="grid">
+    <div class="card">
+      <h3>Your documents</h3>
+      <div class="drop" id="drop" tabindex="0" role="button" aria-label="Upload documents">Drop PDF, DOCX, TXT or MD<br>or click to browse</div>
+      <input type="file" id="file" multiple accept=".pdf,.docx,.txt,.md" hidden>
+      <div class="note">No file handy? <button class="link" id="sample" type="button">Load a sample document</button></div>
+      <div id="err" class="err" role="status"></div>
+      <div id="docs" style="margin-top:12px"></div>
+      <div class="note">Files are read and stored in your browser only. They are never uploaded.</div>
+    </div>
+
+    <div class="card">
+      <h3>Ask your documents</h3>
+      <div id="chat" aria-live="polite"><div class="msg bot">Add a document, then ask me anything about it. Answers are grounded in your files and cite their sources.</div></div>
+      <form id="form">
+        <input type="text" id="q" placeholder="Ask a question about your documents…" autocomplete="off" aria-label="Question">
+        <button class="send" id="send">Ask</button>
+      </form>
+      <label class="opts"><input type="checkbox" id="ai" checked> AI-written answers <span>(sends only the top matching passages to the server)</span></label>
+      <div class="note" id="mode"></div>
+    </div>
+  </div>
+  <footer>Built with Cloudflare Pages and Workers AI · <a href="https://github.com/yadnyesh064/personal-rag-assistant" rel="noopener">Source on GitHub</a></footer>
+</div>
+<script type="module" src="/app.js"></script>
+</body>
+</html>
