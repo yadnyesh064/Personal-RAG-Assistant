@@ -1,0 +1,7 @@
+name = "personal-rag-assistant"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+# Workers AI powers the "AI-written answers" feature (no API key needed).
+[ai]
+binding = "AI"
