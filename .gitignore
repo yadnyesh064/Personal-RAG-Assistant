@@ -1,0 +1,8 @@
+node_modules/
+dist/
+.wrangler/
+.dev.vars
+.env
+__pycache__/
+python-version/data/
+.DS_Store
